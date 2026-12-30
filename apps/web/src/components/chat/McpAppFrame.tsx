@@ -283,10 +283,14 @@ export function McpAppFrame(props: {
         throw new McpAppHostRefusal({ message: "The app document was closed." });
       }
     };
+    let frameActive: boolean | undefined;
     const documentLink = attachMcpAppDocumentLink(
       frame,
       appDocument.proof,
-      (data) => host.receive(data),
+      (data, active) => {
+        frameActive = active;
+        host.receive(data);
+      },
       (reason) => {
         hostRef.current = null;
         host.dispose();
@@ -302,11 +306,15 @@ export function McpAppFrame(props: {
       hostContext,
       callTool: async ({ name, arguments: args }) => {
         const { environmentId, input } = scope();
+        // Capture this request's frame state before toolInfo. Older servers omit it.
+        const inactiveFrame = frameActive === false;
         const info = await readLive().toolInfo({ environmentId, input: { ...input, name } });
         requireCurrentDocument();
         if (info._tag !== "Success") throw commandFailure(info);
         if (!info.value.callable)
           throw new McpAppHostRefusal({ message: "This app cannot call that tool." });
+        if (!info.value.readOnly && inactiveFrame)
+          throw new McpAppHostRefusal({ message: "This tool requires interaction with the app." });
         if (!info.value.readOnly) {
           const approved = await ask(
             `${m(msg`Allow ${{ server: app.server }} to run ${{ tool: info.value.title ?? name }}?`)}\n${JSON.stringify(args, null, 2)}`,

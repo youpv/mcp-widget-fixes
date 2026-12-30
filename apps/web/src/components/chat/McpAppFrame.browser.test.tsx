@@ -1,5 +1,6 @@
 import { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 
 import {
   injectMcpAppDocumentBootstrap,
@@ -37,11 +38,21 @@ ask(3, "ui/update-model-context", { content: [{ type: "text", text: "note" }] })
 ${sizeChanged(777)}`;
 
 const asset = vi.hoisted(() => ({ html: "", proof: undefined as string | undefined }));
-const commands = vi.hoisted(() => ({ labels: [] as Array<string> }));
+const commands = vi.hoisted(() => ({
+  labels: [] as Array<string>,
+  readOnly: true,
+  confirm: vi.fn(async () => false),
+}));
+vi.mock(import("~/confirmDialog"), async (original) => ({
+  ...(await original()),
+  requestConfirmDialog: commands.confirm,
+}));
 const setup = (html: string, proof: string | null = DOCUMENT_PROOF) => {
   asset.html = html;
   asset.proof = proof ?? undefined;
   commands.labels = [];
+  commands.readOnly = true;
+  commands.confirm.mockClear();
 };
 
 vi.mock(import("~/state/use-atom-command"), () => ({
@@ -49,7 +60,7 @@ vi.mock(import("~/state/use-atom-command"), () => ({
     commands.labels.push(command.label);
     return {
       _tag: "Success",
-      value: { callable: true, readOnly: true, content: [], contents: [] },
+      value: { callable: true, readOnly: commands.readOnly, content: [], contents: [] },
     };
   }) as never,
 }));
@@ -187,6 +198,56 @@ describe("McpAppFrame", () => {
         "environment-command:mcp-apps:update-model-context",
       ]),
     );
+  });
+
+  it("does not prompt on Tab into the app, but asks on Enter", async () => {
+    setup(
+      injectMcpAppDocumentBootstrap(
+        `<button id="run">Run</button><script>
+const ask = (id) => parent.postMessage({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "change" } }, "*");
+run.onfocus = () => ask("focus");
+run.onclick = () => ask("click");
+addEventListener("message", ({ data }) => {
+  if (data?.id === "init") ${sizeChanged(200)}
+  if (data?.id === "focus" && data.error) ${sizeChanged(201)}
+  if (data?.id === "click" && data.error) ${sizeChanged(202)}
+});
+parent.postMessage({ jsonrpc: "2.0", id: "init", method: "ui/initialize", params: {} }, "*");
+</script>`,
+        DOCUMENT_PROOF,
+      ),
+    );
+    commands.readOnly = false;
+    await using screen = await render(
+      <>
+        <button type="button">Before app</button>
+        <McpAppFrame
+          environmentId={EnvironmentId.make("environment")}
+          threadId={ThreadId.make("thread")}
+          conversationThreadId={ThreadId.make("thread")}
+          itemId={TurnItemId.make("item")}
+          revision="1"
+          app={{
+            attachmentId: "attachment",
+            server: "Demo",
+            tool: "show",
+            resourceUri: "ui://demo/app",
+          }}
+          onSendMessage={undefined}
+        />
+      </>,
+    );
+    const row = screen.getByTitle("Demo app").element().parentElement!.parentElement!;
+    await expect.element(row).toHaveStyle({ height: "200px" });
+    await screen.getByText("Before app").click();
+    await userEvent.tab();
+    await expect.element(row).toHaveStyle({ height: "201px" });
+    expect(commands.confirm).not.toHaveBeenCalled();
+
+    await userEvent.keyboard("{Enter}");
+    await expect.element(row).toHaveStyle({ height: "202px" });
+    expect(commands.confirm).toHaveBeenCalledOnce();
+    expect(commands.labels).not.toContain("environment-command:mcp-apps:call-tool");
   });
 
   it("opens a same-environment thread link in T3 instead of a browser tab", async () => {

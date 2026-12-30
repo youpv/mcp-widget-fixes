@@ -5,7 +5,7 @@ const MAX_UNCONFIRMED_MESSAGES = 256;
 export function attachMcpAppDocumentLink(
   frame: HTMLIFrameElement,
   proof: string,
-  deliver: (data: unknown) => void,
+  deliver: (data: unknown, frameActive: boolean | undefined) => void,
   onStop: (reason: "missing" | "navigated") => void,
 ) {
   let port: MessagePort | undefined;
@@ -57,7 +57,7 @@ export function attachMcpAppDocumentLink(
         if (typeof probe !== "number" || !unconfirmed.has(probe)) return;
         const data = unconfirmed.get(probe);
         unconfirmed.delete(probe);
-        deliver(data);
+        deliver(data, reply.data.active);
       };
       return;
     }

@@ -14,7 +14,7 @@ export function mcpAppRelayDocument(src: string, allow: string, secret: string, 
 <body><script>(function(){
 var frame=document.createElement("iframe"),secret=${scriptValue(secret)},proof=${scriptValue(proof)};
 var port,live=true,loaded=false,timeout,unconfirmed=new Map(),probe=0;
-var send=function(m){var u=navigator.userActivation;window.ReactNativeWebView.postMessage(JSON.stringify({secret:secret,active:!!(u&&u.isActive)&&document.activeElement===frame,message:m}));};
+var send=function(m,active){var u=navigator.userActivation;window.ReactNativeWebView.postMessage(JSON.stringify({secret:secret,active:active!==false&&!!(u&&u.isActive)&&document.activeElement===frame,message:m}));};
 var dispose=function(){
   live=false;
   clearTimeout(timeout);
@@ -51,7 +51,7 @@ window.addEventListener("message",function(e){
       if(!unconfirmed.has(key))return;
       var message=unconfirmed.get(key);
       unconfirmed.delete(key);
-      send(message);
+      send(message,message?.method==="tools/call"?r.data.active:undefined);
     };
     return;
   }

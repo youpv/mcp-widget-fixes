@@ -72,6 +72,7 @@ describe("injectMcpAppDocumentBootstrap", () => {
         port2 = {};
       },
       window: {
+        navigator: { userActivation: { isActive: false } },
         parent: { postMessage: () => {} },
         addEventListener: () => {},
         dispatchEvent: (event: { data: unknown }) => delivered.push(event.data),
@@ -86,13 +87,13 @@ describe("injectMcpAppDocumentBootstrap", () => {
     const receive = (data: unknown) => port.onmessage!({ data });
     receive({ alive: 1 });
     receive({ message: "hello" });
-    expect(replies).toEqual([{ alive: 1 }]);
+    expect(replies).toEqual([{ alive: 1, active: false }]);
     expect(delivered).toEqual(["hello"]);
 
     listeners.clear();
     receive({ alive: 2 });
     receive({ message: "goodbye" });
-    expect(replies).toEqual([{ alive: 1 }, { closed: true }]);
+    expect(replies).toEqual([{ alive: 1, active: false }, { closed: true }]);
     expect(delivered).toEqual(["hello"]);
     expect(closes).toBe(1);
   });

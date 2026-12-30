@@ -283,7 +283,7 @@ port.onmessage=function(event){
   confirmed=false;
   checkDocument(check);
   if(!confirmed){stop();return;}
-  if("alive" in data)post({alive:data.alive});
+  if("alive" in data)post({alive:data.alive,active:window.navigator?.userActivation?.isActive});
   else{
     // Firefox rejects the opaque-origin frame's cross-origin parent in MessageEventInit.
     var relayed=new MessageEvent("message",{data:data.message,origin:data.origin});
